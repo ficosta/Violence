@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BILD – Durchschnittlicher Tag Simulation</title>
+<style>
+  body {
+    font-family: "Arial", sans-serif;
+    background-color: #07143c;
+    color: #fff;
+    margin: 0;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: flex-start;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .container {
+    display: flex;
+    flex-direction: row;
+    gap: 40px;
+    padding: 20px;
+    max-width: 1400px;
+    width: 100%;
+  }
+
+  .timeline {
+    flex: 2;
+    overflow-y: scroll;
+    height: 90vh;
+    border-right: 3px solid #e6a72f;
+    padding-right: 20px;
+    scroll-behavior: smooth;
+  }
+
+  .event {
+    margin-bottom: 24px;
+    padding: 12px;
+    border-radius: 6px;
+    transition: all 0.3s ease;
+  }
+
+  .event.active {
+    background-color: #e6a72f;
+    color: #07143c;
+    transform: scale(1.02);
+  }
+
+  .event-time {
+    background-color: #e6a72f;
+    color: #07143c;
+    font-weight: bold;
+    padding: 4px 10px;
+    display: inline-block;
+    margin-right: 8px;
+    border-radius: 4px;
+  }
+
+  .event-description {
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  .stats {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 90vh;
+    overflow-y: auto;
+  }
+
+  .stat-box {
+    background-color: #e6a72f;
+    color: #07143c;
+    font-weight: bold;
+    padding: 10px;
+    border-radius: 6px;
+    display: flex;
+    justify-content: space-between;
+    transition: background 0.3s ease;
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="timeline" id="timeline"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+<script>
+  const labels = {
+    Vsn: "Vergewaltigungen & sexuelle Nötigungen",
+    Kpn: "Körperverletzungen",
+    Msp: "Misshandlungen Schutzbefohlener",
+    Sbl: "Sexuelle Beleidigungen",
+    Xbx: "XXX Bildaufnahmen",
+    Mud: "Mord & Totschlag",
+    Bno: "Bedrohungen & Nötigungen",
+    Mvm: "Missbrauch von Mädchen über 14",
+    Cgr: "Cybergrooming",
+    Syc: "Stalking & Cyberstalking",
+    Sbe: "Sexuelle Belästigungen",
+    Frb: "Freiheitsberaubungen",
+    Tot: "Straftaten insgesamt"
+  };
+
+  async function loadData() {
+    const response = await fetch("mock_data.json");
+    return await response.json();
+  }
+
+  function renderStats(events) {
+    const statsDiv = document.getElementById("stats");
+    statsDiv.innerHTML = "";
+    for (const [key, value] of Object.entries(events)) {
+      const stat = document.createElement("div");
+      stat.className = "stat-box";
+      stat.innerHTML = `<span>${labels[key]}</span><span>${value}</span>`;
+      statsDiv.appendChild(stat);
+    }
+  }
+
+  function renderTimeline(data) {
+    const timeline = document.getElementById("timeline");
+    timeline.innerHTML = "";
+    data.forEach((entry, i) => {
+      const div = document.createElement("div");
+      div.className = "event";
+      div.dataset.index = i;
+      div.dataset.time = entry.time;
+      div.innerHTML = `
+        <div><span class="event-time">${entry.time}</span></div>
+        <div class="event-description">${entry.description}</div>
+      `;
+      timeline.appendChild(div);
+    });
+  }
+
+  function findClosestTimeEntry(data) {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const currentTime = `${hh}:${mm}`;
+
+    // Find exact match or closest lower time
+    let index = data.findIndex((d) => d.time === currentTime);
+    if (index === -1) {
+      index = data.findIndex((d) => d.time > currentTime);
+      if (index === -1) index = data.length - 1;
+    }
+    return index;
+  }
+
+  async function start() {
+    const data = await loadData();
+    renderTimeline(data);
+
+    const timeline = document.getElementById("timeline");
+    const events = Array.from(timeline.querySelectorAll(".event"));
+    let activeIndex = 0;
+
+    const scrollToTime = () => {
+      const index = findClosestTimeEntry(data);
+      activeIndex = index;
+      const target = events[index];
+      if (!target) return;
+
+      // Highlight and scroll
+      events.forEach(e => e.classList.remove("active"));
+      target.classList.add("active");
+      renderStats(data[index].events);
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+
+    // 🕒 Scroll to system time on first load
+    scrollToTime();
+
+    // 🧭 Update highlight and stats on scroll
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.boundingClientRect.top >= 0) {
+            const index = parseInt(entry.target.dataset.index);
+            if (index !== activeIndex) {
+              events[activeIndex]?.classList.remove("active");
+              entry.target.classList.add("active");
+              activeIndex = index;
+              renderStats(data[index].events);
+            }
+          }
+        });
+      },
+      { threshold: [0.6], root: timeline }
+    );
+
+    events.forEach((ev) => observer.observe(ev));
+  }
+
+  start();
+</script>
+</body>
+</html>
